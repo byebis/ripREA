@@ -58,7 +58,7 @@ Goal: FEATURE. Ladder: L1 → L2 → L3.
 STOP: UI → IPC → native full-text search. Answer cited, no disassembly.
 ```
 
-Without routing, the same agent extracts the asar, reads 5000 lines of `main.js`, finds the string, then disassembles the addon: ~7000 lines read for a trace the ladder reaches in three probes. The measured, reproducible version of that claim - four tasks on real binaries (gh CLI, a Joplin Electron audit) with committed output and timings - is [WALKTHROUGH.md](WALKTHROUGH.md).
+Without routing, the same agent extracts the asar, reads 5000 lines of `main.js`, finds the string, then disassembles the addon: ~7000 lines read for a trace the ladder reaches in three probes.
 
 ## Install
 
@@ -80,14 +80,6 @@ Then:
 ```
 
 The agent identifies the goal, climbs the ladder only as far as the deliverable needs, and reports with evidence.
-
-## Documentation
-
-- **[QUICKSTART.md](QUICKSTART.md)** - get started in 60 seconds
-- **[SKILL.md](SKILL.md)** - the skill itself (routing + strategies + tool router)
-- **[EXAMPLES.md](EXAMPLES.md)** - 6 strategy walkthroughs (illustrative)
-- **[WALKTHROUGH.md](WALKTHROUGH.md)** - measured run on real binaries (gh CLI, Joplin): output, timings, benchmark
-- **[VALUE.md](VALUE.md)** - why the decision layer exists and when it pays off
 
 ## Extending ripREA
 
