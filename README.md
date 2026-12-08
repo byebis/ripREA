@@ -1,64 +1,26 @@
 # ripREA
 
-**One skill for reverse engineering: the fastest technique per target, plus the decisions that keep the investigation cheap.**
+A skill for reverse engineering shipped software. It tells an agent which command to run on the target in front of it, and when to stop.
 
-A single `SKILL.md` answers both questions an agent actually faces - **"which command?"** and **"when do I stop?"** - in ~4.3k tokens: one install, one file, no stack of skills to load.
+One `SKILL.md`, nothing else to load. It is about 16 KB, roughly 4.5k tokens, and CI fails if it goes over 17.5 KB or 4.9k tokens.
 
-## Why one file
+## What it is
 
-A tool catalog without decisions produces two failure modes:
+ripREA is a set of instructions for an AI coding agent. You give it a target (an Electron app, an APK, a Mach-O binary, a Go binary, a website) and a question ("how does export work?", "why does this crash on launch?"). The skill turns the question into one of six goals, picks the cheapest command that reaches an answer for that kind of target, and gives a stop condition for the goal. The agent reads it once and works from there.
 
-- **Over-investigation:** read every symbol when one `strings` grep would answer
-- **Under-investigation:** give up at the surface when one more layer holds the answer
+## What it is not
 
-A strategy layer without tools produces a third: the agent knows it should trace a boundary, but not the command that reaches it.
+- Not an MCP server. There is no server, no daemon and no background process. It is a markdown file the agent reads.
+- It does not ship the tools. jadx, otool, ghidra, radare2, binwalk, apktool and the rest are installed separately. The skill only decides when one of them is worth using, and most router rows have a fallback for when it is missing.
+- It does not run anything for you. The agent runs the commands on your machine, with your permissions. Nothing here bypasses an authorization check.
+- It is not uniform across platforms. Most of the commands were written and checked on macOS; Linux is covered where the tools differ (`readelf`, `objdump`, `nm`), and Windows is not covered at all.
 
-Written as separate documents, the catalog and the strategy have to agree by hand: the steps guess at commands, the catalog knows nothing about depth, and shared rules get repeated until they diverge. Here every strategy step names the router row or the command that executes it, and shared rules appear once.
+## Requirements
 
-## What's inside
-
-1. **Goal-first routing** - before touching a tool, fix the goal and its deliverable:
-
-| Goal | Question | Deliverable | Stop when |
-|---|---|---|---|
-| FEATURE | How does X work? | Flow trace UI/API → effect, cited | Every hop evidenced |
-| DEBUG | Why does X fail? | Trigger → root-cause chain, minimal fix | Cause explains the symptom |
-| REBUILD | Clone X | Behavior contract + parity checks | Functional parity |
-| SECURITY | What are the risks? | Findings by severity, each with a trigger path | Threat model done |
-| COMPARE | v1 → v2? | Delta table | Delta documented |
-| EXTRACT | Versions, deps? | Metadata table + command per field | All fields found |
-
-2. **One depth ladder** - L1 surface (strings, exports, imports) → L2 boundaries (component and data-flow map) → L3 logic (implementation) → L4 deep (disassembly, ~10× the cost, needs the user's go-ahead).
-
-3. **Six strategies** - each with steps, branch logic (`crash with stack` / `wrong output` / `silent failure` / `cannot execute`), a stop condition and a worked example.
-
-4. **Router** - the fastest path per target: Electron, web bundles, Hermes/bytenode, Mach-O, native logic, ELF/PE, Go, Rust, .NET, APK, Flutter, WASM, SQLite, plist/asset catalogs, pcap/HAR, firmware, websites, running processes.
-
-5. **First move** - one batched reconnaissance call for Mach-O, Electron and Go, ready to paste.
-
-6. **Speed patterns, escalation, safety** - literal-pool string tracing, import maps, inventory diffs before code diffs; minified → sourcemap, stripped → symbols, packed → memory dump, obfuscated → decrypt routine; authorization, copies only, black-box rebuilds.
-
-7. **Report contract** - every claim marked **seen** (cited) / **inferred** (reasoning stated) / **unknown** (honest), and no SECURITY finding "confirmed" without a trigger path.
-
-## Size, measured
-
-**15 870 B, 2 472 words, 167 lines, 4 470 tokens** (tiktoken cl100k) - the whole tool catalog plus the routing that makes it actionable, in one file.
-
-*Measured 2026-11-05 with `wc -c -w -l` and tiktoken cl100k; reproduce with `python -c "import tiktoken;print(len(tiktoken.get_encoding('cl100k_base').encode(open('SKILL.md').read())))"`. Tokenizers differ slightly by model. CI fails above 17 500 B / 4 900 tokens, so every addition needs a matching cut.*
-
-## Example: same answer, one third of the reading
-
-**Request:** "How does the search feature in Notion work?"
-
-```
-Goal: FEATURE. Ladder: L1 → L2 → L3.
-1. rg 'search'          → 'search:query' IPC channel        (L1, seconds)
-2. handler trace        → SearchIndex class → .node addon   (L2, seconds)
-3. nm SearchIndex.node  → fulltext_search export            (L3, seconds)
-STOP: UI → IPC → native full-text search. Answer cited, no disassembly.
-```
-
-Without routing, the same agent extracts the asar, reads 5000 lines of `main.js`, finds the string, then disassembles the addon: ~7000 lines read for a trace the ladder reaches in three probes.
+- An agent that supports skills, such as Claude Code, Codex or similar.
+- git, if you install by cloning.
+- The CLI tools for the targets you care about. The last section of [SKILL.md](SKILL.md) has the install lines: `brew install jadx apktool radare2 binwalk wabt wireshark ghidra`, `npm i -g @electron/asar`, `dotnet tool install -g ilspycmd`, `cargo install cargo-audit`.
+- Python 3 or Node only for a few helpers: `pipx install hermes-dec` for Hermes bundles, Node 22.12 or newer for `npx @electron/asar`.
 
 ## Install
 
@@ -70,27 +32,61 @@ Or manually:
 
 ```sh
 git clone https://github.com/byebis/ripREA
-mkdir -p ~/.claude/skills && cp -R ripREA ~/.claude/skills/
+mkdir -p ~/.claude/skills && cp -R ripREA ~/.claude/skills/ripREA
 ```
 
-Then:
+Then ask normally:
 
 ```
 /ripREA How does the export feature in Figma work?
 ```
 
-The agent identifies the goal, climbs the ladder only as far as the deliverable needs, and reports with evidence.
+## What a run looks like
 
-## Extending ripREA
+Ask: "How does search work in the Notion desktop app?"
 
-1. Add the goal type to the routing table in `SKILL.md`
-2. Add its strategy (steps, branches, stop condition, one example)
-3. Add any new target rows to the router
+The agent fixes the goal as FEATURE and climbs only as far as the answer needs:
 
-Pull requests welcome for new goal types (AUDIT, MIGRATE, OPTIMIZE), domain specializations (IoT firmware, mobile apps, malware) and additional targets.
+```
+Goal: FEATURE. Ladder: L1 -> L2 -> L3.
+1. rg 'search'          -> 'search:query' IPC channel        (L1)
+2. handler trace        -> SearchIndex class -> .node addon  (L2)
+3. nm SearchIndex.node  -> fulltext_search export            (L3)
+STOP: UI -> IPC -> native full-text search. Cited, no disassembly.
+```
 
-CI enforces the size budget, so additions need a matching cut or a justified budget bump in `.github/workflows/checks.yml`.
+You get the trace back with each hop tied to a file, a symbol or command output, plus a note on anything it could not check. It does not label a security finding "confirmed" without a path that reaches it, and it does not present static reading as observed execution.
+
+## How it works
+
+Three pieces, used in this order.
+
+1. Goals. The first table fixes what the answer must contain and when to stop:
+
+| Goal | Question | Deliverable | Stop when |
+|---|---|---|---|
+| FEATURE | How does X work? | Flow trace from UI/API to the effect, one hop per line, cited | Every hop is evidenced |
+| DEBUG | Why does X fail? | Trigger to root-cause chain, minimal fix, repro steps | Cause explains the symptom |
+| REBUILD | Clone X | Behavior contract (inputs, edge cases, outputs) plus parity checks | Functional parity |
+| SECURITY | What are the risks? | Findings by severity, each with a trigger path | Threat model done |
+| COMPARE | v1 to v2? | Delta table: added, removed, changed | Delta documented |
+| EXTRACT | Versions, deps? | Metadata table plus the command used per field | All fields found |
+
+2. Depth ladder. L1 surface (strings, exports, imports, entry points), L2 boundaries (component and data-flow map), L3 logic (read the implementation), L4 deep (disassembly or decompile, around ten times the cost, only with your go-ahead). Most questions end at L1 or L2; three calls with no progress mean the wrong layer or the wrong tool, so the agent re-routes instead of pushing.
+
+3. Router. One row per target with the fastest path and the first command: Electron, minified web bundles, Hermes and bytenode, Mach-O, native code, ELF/PE, Go, Rust, .NET, APK, Flutter, WASM, SQLite, plist and asset catalogs, pcap and HAR, firmware, websites, running processes.
+
+Around that sit six strategies, one per goal, each with steps, branches for what went wrong (`crash with stack`, `wrong output`, `silent failure`, `cannot execute`), a stop condition and a short example. There is also a batched first call you can paste for Mach-O, Electron and Go, so routine recon is one tool call rather than ten. Every claim ends up marked seen (cited), inferred (reasoning stated) or unknown, and what the agent did not find is unknown, not absent.
+
+## Extending
+
+1. Add the goal to the routing table in SKILL.md.
+2. Add its strategy: steps, branches, stop condition, one example.
+3. Add any new target rows to the router.
+4. Match the size budget. CI fails above 17.5 KB or 4.9k tokens, so an addition needs a matching cut or a justified bump in [`.github/workflows/checks.yml`](.github/workflows/checks.yml).
+
+Pull requests are welcome for new goal types (AUDIT, MIGRATE, OPTIMIZE), specializations (IoT firmware, malware, mobile) and new targets. Keep pull requests factual: if a command is not verified against a current release, say so.
 
 ## License
 
-MIT.
+MIT. See [LICENSE](LICENSE).
