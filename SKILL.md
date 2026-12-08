@@ -30,6 +30,16 @@ One file: what to investigate, which command answers it, when to stop. Identify 
 
 Several goals in one request → sub-investigations, cheapest first (EXTRACT/COMPARE before FEATURE/DEBUG), each with its own stop condition. Unknown goal → treat as FEATURE and ask one clarifying question.
 
+## Output contract
+
+Open with 2-3 lines of answer, then an evidence table: hop | file:line or command | what it proves, every claim marked seen / inferred / unknown.
+- **FEATURE**: rows follow trigger -> effect.
+- **DEBUG**: trigger -> cause -> minimal fix -> repro on top; rows are the evidence.
+- **REBUILD**: behavior contract, then parity tables (input, original, mine).
+- **SECURITY**: by severity, rows trigger path -> impact.
+- **COMPARE**: delta table, added / removed / changed.
+- **EXTRACT**: metadata table with the command used per field.
+
 ## Depth ladder (shared)
 
 `L1 SURFACE` strings, exports, imports, entry points (~1 call, seconds) → `L2 BOUNDARIES` component and data-flow map (~1-2 calls) → `L3 LOGIC` implementation read, pseudocode (minutes) → `L4 DEEP` disassembly/decompile (~10× L1-L3: confirm with the user unless they asked for that depth).
