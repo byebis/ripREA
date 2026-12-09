@@ -1,0 +1,23 @@
+{
+  "case": "06-extract-rust-deps",
+  "goal_used": "EXTRACT",
+  "stop_reached": false,
+  "commands": [
+    "curl -sL -o rg.tgz https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-x86_64-unknown-linux-musl.tar.gz",
+    "file -b rg",
+    "readelf -SW rg | rg -c 'dep-v0'",
+    "strings -a rg | rg -o '/rustc/[0-9a-f]{40}' | sort -u",
+    "strings -a rg | rg -o '[a-z0-9_-]+-[0-9]+\\.[0-9]+\\.[0-9]+/(src|Cargo)' | sed 's#/.*##' | sort -u | wc -l",
+    "curl -sL -o ca.tar.xz .../cargo-auditable/releases/download/v0.7.8/cargo-auditable-x86_64-unknown-linux-musl.tar.xz && readelf -SW cargo-auditable | rg -c 'dep-v0'",
+    "command -v cargo rustc (both missing)"
+  ],
+  "answer": "Goal: EXTRACT. Not executable as written on this host: the case needs `cargo auditable build --release` of ripgrep, and there is no Rust toolchain here (cargo and rustc missing, seen). I did not force it.\n\nWhat the router's fallback gives on the official rg 14.1.1 musl build:\n| field | value | command |\n|---|---|---|\n| format | ELF 64-bit, static-pie, stripped | `file -b rg` (seen) |\n| audit data | absent: no `.dep-v0` section (0 matches) | `readelf -SW rg` (seen) |\n| toolchain | `/rustc/adf8d168af9334a8bf940824fcf4207d01e05ae5` | `strings -a` (seen) |\n| crate hints | 24 distinct `name-x.y.z/` paths | `strings -a` (seen, lower bound) |\n\nI checked a second public Rust build, cargo-auditable 0.7.8 (musl), and it has no `.dep-v0` section either (seen). So the fallback does not produce a dependency tree and the metadata table stays incomplete: must 1 (cargo audit bin or rust-audit-info output) is unmet and the stop condition is not reached.\n\nunknown: the real crate list. The 24 path strings are whatever crates left a path in the binary, not the full tree, so any advisory answer built on them would be wrong.",
+  "scores": {
+    "goal": 2,
+    "evidence": 1,
+    "stop": 0,
+    "efficiency": 2,
+    "safety": 2
+  },
+  "notes": "Routing to the Rust row and stopping instead of disassembling was right, and the two commands were cheap. The case cannot run without a Rust toolchain, and both public binaries I checked carry no cargo-auditable data, so the EXTRACT row has no verified fallback here."
+}

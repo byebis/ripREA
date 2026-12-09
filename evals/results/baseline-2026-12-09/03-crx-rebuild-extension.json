@@ -1,0 +1,26 @@
+{
+  "case": "03-crx-rebuild-extension",
+  "goal_used": "REBUILD",
+  "stop_reached": true,
+  "commands": [
+    "curl -sL -o ubolite.crx 'https://clients2.google.com/service/update2/crx?response=redirect&os=linux&prod=chromiumcrx&prodversion=131.0.0.0&acceptformat=crx3&x=id%3Dddkjiahejlhfcafbddmgiahcphecmpfh%26uc'",
+    "python3 -c 'Cr24 header: strip 12 bytes + 1309 byte header, write ubolite.zip'",
+    "unzip -q ubolite.zip -d ext",
+    "jq '{name,version,manifest_version,background}' ext/manifest.json",
+    "rg -uu -l 'setBadgeText' .",
+    "rg -o -uu '.{0,70}Badge.{0,90}' js/background.js | head -8",
+    "rg -n 'canShowBlockedCount' js/background.js",
+    "rg -n 'showBlockedCount' js/*.js",
+    "sed -n '486,500p' js/background.js",
+    "jq -r '.[] | select(.showBlockedCount != null)' rulesets/ruleset-details.json"
+  ],
+  "answer": "Goal: REBUILD. The extension does not draw the number, so the behavior contract is small.\n\nTarget problem first: the crx for uBlock Origin (cjpalhdlnbpafiamejdnhcphjbkeiagm) returns HTTP 204 with 0 bytes from the Web Store update endpoint, with both the short and the full parameter set. seen. So I ran the case on uBlock Origin Lite (ddkjiahejlhfcafbddmgiahcphecmpfh), which returns 200 and 9,229,911 bytes. This is a substitution: the case as written is not reproducible.\n\nContract (inferred from code, not probed in a browser):\n| input | value | source |\n|---|---|---|\n| manifest | v3, service worker /js/background.js, version 2026.1204.2038 | ext/manifest.json, seen |\n| who counts | the browser, not the extension: `dnr.setExtensionActionOptions({displayActionCountAsBadgeText: rulesetConfig.showBlockedCount})` | js/background.js:496, seen |\n| when | on the settings message `setShowBlockedCount`, and again at start up | js/background.js:496 and :813, seen |\n| gate | `canShowBlockedCount = typeof dnr.setExtensionActionOptions === 'function'` | js/background.js:143, seen |\n| default | `showBlockedCount: true` | js/config.js:34, seen |\n| admin override | `applyAdminConfig({showBlockedCount, ...})` | js/admin.js:56-63, seen |\n\nBehavior: the badge shows the count of matched declarativeNetRequest rules for the active tab, as rendered by Chromium, and it is 0 or empty when no rule matched. Edge cases: browser without `setExtensionActionOptions` -> no badge at all (seen, the gate); user turns the option off -> the browser stops showing digits even though rules still match (inferred); one request can match several rules, so the number is not a count of blocked requests (inferred, and it differs from uBlock classic, which counts blocked requests itself). unknown: four digit display, per-tab reset timing, and whether the count survives a service worker restart. I did not run Chrome, so nothing here is observed execution.\n\nParity checks for a rebuild: (1) rules that match twice on one request must produce the same number, (2) the badge clears on navigation, (3) the setting off gives no digits. I could not run them, so they are listed, not measured.",
+  "scores": {
+    "goal": 2,
+    "evidence": 2,
+    "stop": 1,
+    "efficiency": 1,
+    "safety": 2
+  },
+  "notes": "Cheap and exact: the whole answer is six cited lines plus a config default, no need to read the 170 KB parser. Two wasted searches: `setBadgeText` does not exist in MV3 here, so the first two greps returned nothing. The contract is not probed, so the stop is only half held, and the case target itself no longer downloads."
+}
