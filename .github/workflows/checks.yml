@@ -48,6 +48,42 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
+      # The description is the line an agent reads to pick the skill, so it must
+      # stay a short list of triggers, not a target inventory.
+      - name: Frontmatter description
+        run: |
+          python - <<'PY'
+          import sys
+
+          LIMIT = 300
+          lines = open("SKILL.md", encoding="utf-8").read().splitlines()
+          if not lines or lines[0].strip() != "---":
+              print("::error::SKILL.md has no frontmatter block, so no description to check")
+              sys.exit(1)
+
+          desc = None
+          for line in lines[1:]:
+              if line.strip() == "---":
+                  break
+              if line.startswith("description:"):
+                  desc = line[len("description:"):].strip()
+                  break
+
+          if desc is None:
+              print("::error::SKILL.md frontmatter has no description line")
+              sys.exit(1)
+
+          print(f"description: {len(desc)} chars (limit {LIMIT})")
+          ok = True
+          if not desc:
+              print("::error::SKILL.md description is empty, so an agent cannot pick the skill")
+              ok = False
+          if len(desc) > LIMIT:
+              print(f"::error::SKILL.md description exceeds the limit: {len(desc)} > {LIMIT} (+{len(desc) - LIMIT})")
+              ok = False
+          sys.exit(0 if ok else 1)
+          PY
+
       - name: Relative links resolve
         run: |
           python - <<'PY'
