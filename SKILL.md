@@ -40,6 +40,8 @@ Open with 2-3 lines of answer, then an evidence table: hop | file:line or comman
 - **COMPARE**: delta table, added / removed / changed.
 - **EXTRACT**: metadata table with the command used per field.
 
+Before you answer, check three things: every claim is marked seen / inferred / unknown, the goal's stop condition is met, and you spent no more calls than the answer needed.
+
 ## When not to use this skill
 
 | If | Then |
@@ -141,9 +143,9 @@ One shot: Go `go version -m T`; Rust `cargo audit bin T` or the `/rustc/` hash; 
 
 ## First move: one batched call
 
-Native (Mach-O):
+Native: run the Mach-O row first, then dump the disassembly once and list its functions:
 ```sh
-T=./bin; D=$TMPDIR/re/$(basename $T); mkdir -p $D; file $T; lipo -info $T; otool -L $T; echo '--- EXPORTS'; nm -gU $T | head -150; echo '--- IMPORTS'; nm -u $T | rg -v '^__Z|napi_' | tr '\n' ' '; echo; echo '--- STRINGS'; strings -a -n 6 $T | rg -v '^[_$.]' | head -400; otool -tV $T > $D/dis.txt; echo '--- FUNCS'; rg '^[_a-zA-Z].*:$' $D/dis.txt | rg -v '^_?_?Z?N?St3' | head -150
+T=./bin; D=$TMPDIR/re/$(basename $T); mkdir -p $D; otool -tV $T > $D/dis.txt; rg '^[_a-zA-Z].*:$' $D/dis.txt | rg -v '^_?_?Z?N?St3' | head -150
 ```
 
 Electron:
@@ -156,7 +158,6 @@ Surface scan: `rg -n -o '.{0,120}(ipcMain\.(handle|handleOnce|on|once)|ipcRender
 
 - Who uses a string: `rg -n 'literal pool for: "X'` gives its address; its function is the nearest label above it in `otool -tV`.
 - A C++ name in a `bl` target names the protocol (`getpeereid`, `write`, `std::hash`); read the call sequence, not every instruction.
-- JS: work from the native/JS boundary inward - native call, caller class, IPC registration, then renderer/preload.
 
 ## Escalation (first that applies)
 
@@ -166,6 +167,19 @@ Surface scan: `rg -n -o '.{0,120}(ipcMain\.(handle|handleOnce|on|once)|ipcRender
 - Obfuscated strings → find the decrypt routine, break there, dump the decrypted values.
 - Static exhausted → dynamic (`lldb`, `frida`, `dtrace`, `--remote-debugging-port`).
 - Disassembly unreadable → decompiler (Ghidra/IDA/r2 `pdc`).
+
+## When a command fails
+
+| Symptom | Next step |
+|---|---|
+| `file: not a Mach-O`, invalid zip, wrong format | Wrong slice or wrong file: check the magic bytes, then thin the slice. |
+| No symbols, or a truncated symbol table | Binary is stripped: go to imports and strings, do not push the disassembler. |
+| Strings empty or all random | Binary is packed or encrypted: name the packer before you read code. |
+| Decompiler wrong or partial | Try a second decompiler before you read assembly by hand. |
+| Permission denied, or file in use | Work on a copy, then retry. |
+| Huge output, or a timeout | Cut it with `head` or `-m`, and send one batched call. |
+| Library or tool missing | Use the fallback in the router row; ask before you install. |
+| Grep finds no string | The text is built at runtime: find the function that builds it. |
 
 ## Safety and scope
 
