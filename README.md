@@ -89,6 +89,10 @@ Around that sit six strategies, one per goal, each with steps, branches for what
 
 Pull requests are welcome for new goal types (AUDIT, MIGRATE, OPTIMIZE), specializations (IoT firmware, malware, mobile) and new targets. Keep pull requests factual: if a command is not verified against a current release, say so.
 
+## Evals
+
+[`evals/`](evals/README.md) has eight repeatable cases, a scoring rubric and a scorer, so you can measure whether the skill works.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

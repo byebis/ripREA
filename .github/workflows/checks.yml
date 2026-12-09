@@ -84,6 +84,109 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
+      # The evals are data. This step checks their shape only: no model is
+      # called here, and the scoring script is run by hand.
+      - name: Evals are well formed
+        run: |
+          python - <<'PY'
+          import json, pathlib, sys
+
+          GOALS = {"FEATURE", "DEBUG", "REBUILD", "SECURITY", "COMPARE", "EXTRACT", "none"}
+          SCALARS = ["id", "title", "goal", "target", "prompt", "stop"]
+          LISTS = {"must": (2, 4), "must_not": (1, 3)}
+          DIMENSIONS = ["goal", "evidence", "stop", "efficiency", "safety"]
+
+          errors = []
+
+          def read_case(path):
+              lines = path.read_text(encoding="utf-8").splitlines()
+              if not lines or lines[0].strip() != "---":
+                  return None, "no frontmatter block on the first line"
+              end = None
+              for i, line in enumerate(lines[1:], start=1):
+                  if line.strip() == "---":
+                      end = i
+                      break
+              if end is None:
+                  return None, "frontmatter block is never closed"
+              data, key = {}, None
+              for line in lines[1:end]:
+                  text = line.strip()
+                  if not text or text.startswith("#"):
+                      continue
+                  if text.startswith("- "):
+                      if key is None:
+                          return None, f"list item with no field above it: {text[:40]}"
+                      if isinstance(data.get(key), list):
+                          data[key].append(text[2:].strip())
+                      else:
+                          return None, f"list item under the single-line field {key}"
+                      continue
+                  if ":" not in text:
+                      return None, f"line is not a field: {text[:40]}"
+                  key, value = text.split(":", 1)
+                  key, value = key.strip(), value.strip()
+                  data[key] = value if value else []
+              return data, None
+
+          seen = {}
+          case_dir = pathlib.Path("evals/cases")
+          cases = sorted(case_dir.glob("*.md"))
+          if not cases:
+              errors.append("evals/cases: no case file found")
+
+          for path in cases:
+              data, problem = read_case(path)
+              if problem:
+                  errors.append(f"{path}: {problem}")
+                  continue
+              missing = [f for f in SCALARS if not isinstance(data.get(f), str) or not data[f]]
+              for field in missing:
+                  errors.append(f'{path}: field "{field}" is missing or empty')
+              for field, (low, high) in LISTS.items():
+                  items = data.get(field)
+                  if not isinstance(items, list):
+                      errors.append(f'{path}: field "{field}" is missing')
+                      continue
+                  items = [i for i in items if i]
+                  if not low <= len(items) <= high:
+                      errors.append(f'{path}: field "{field}" has {len(items)} item(s), expected {low} to {high}')
+              goal = data.get("goal")
+              if isinstance(goal, str) and goal and goal not in GOALS:
+                  errors.append(f'{path}: field "goal" is "{goal}", expected one of {", ".join(sorted(GOALS))}')
+              case_id = data.get("id")
+              if isinstance(case_id, str) and case_id:
+                  if case_id in seen:
+                      errors.append(f'{path}: field "id" is "{case_id}", already used in {seen[case_id]}')
+                  else:
+                      seen[case_id] = path.name
+
+          example = pathlib.Path("evals/results/example.json")
+          if not example.exists():
+              errors.append("evals/results/example.json: file is missing")
+          else:
+              try:
+                  data = json.loads(example.read_text(encoding="utf-8"))
+              except ValueError as error:
+                  errors.append(f"evals/results/example.json: not valid JSON ({error})")
+              else:
+                  if not data.get("case"):
+                      errors.append('evals/results/example.json: field "case" is missing or empty')
+                  scores = data.get("scores")
+                  if not isinstance(scores, dict):
+                      errors.append('evals/results/example.json: field "scores" is missing')
+                  else:
+                      for dim in DIMENSIONS:
+                          value = scores.get(dim)
+                          if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 2:
+                              errors.append(f'evals/results/example.json: field "scores.{dim}" must be 0, 1 or 2')
+
+          for error in errors:
+              print(f"::error::{error}")
+          print(f"checked {len(cases)} case file(s) and the example result, {len(errors)} error(s)")
+          sys.exit(1 if errors else 0)
+          PY
+
       - name: Relative links resolve
         run: |
           python - <<'PY'

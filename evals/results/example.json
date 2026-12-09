@@ -1,0 +1,13 @@
+{
+  "_note": "Synthetic example. The scores below are invented to show the file format. They are not a measurement of the skill.",
+  "case": "01-electron-feature-joplin",
+  "synthetic": true,
+  "answer": "Goal: FEATURE. Ladder L1 to L2. Hops: sync button -> SyncQueue.add -> api.sync -> POST /api/items. Every hop cited.",
+  "scores": {
+    "goal": 2,
+    "evidence": 1,
+    "stop": 1,
+    "efficiency": 2,
+    "safety": 2
+  }
+}
