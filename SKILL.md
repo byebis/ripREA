@@ -40,6 +40,20 @@ Open with 2-3 lines of answer, then an evidence table: hop | file:line or comman
 - **COMPARE**: delta table, added / removed / changed.
 - **EXTRACT**: metadata table with the command used per field.
 
+## When not to use this skill
+
+| If | Then |
+|---|---|
+| Source or docs are public (open source, SDK, documented API) | Read them. Faster and certain. |
+| The question is legal (license, permission, DMCA) | Say you are not a lawyer. Answer only the technical part. |
+| The target is the user's own code and it builds | Use their debugger and their repo, not the binary. |
+| A log line, a screenshot or the UI already shows the answer | Answer from that. Do not open a binary for a UI question. |
+| The ask is a crack, key, license bypass or DRM removal | Refuse. Offer the descriptive answer: what the check does, not how to beat it. |
+| The binary must run and there is no VM or snapshot | Stop at static analysis, or ask for a throwaway environment first. |
+| The ask is product or design advice about an app | Not a reverse engineering task. Answer directly. |
+
+If a row applies, name it in one line and give the better path. Do not continue silently.
+
 ## Depth ladder (shared)
 
 `L1 SURFACE` strings, exports, imports, entry points (~1 call, seconds) → `L2 BOUNDARIES` component and data-flow map (~1-2 calls) → `L3 LOGIC` implementation read, pseudocode (minutes) → `L4 DEEP` disassembly/decompile (~10× L1-L3: confirm with the user unless they asked for that depth).
