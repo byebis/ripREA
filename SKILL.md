@@ -129,9 +129,12 @@ One shot: Go `go version -m T`; Rust `cargo audit bin T` or the `/rustc/` hash; 
 | Native code logic | Dump once, grep forever: `otool -tV T > $D/dis.txt` (or `llvm-objdump -d --no-show-raw-insn -C`). Locate a function with `rg -n '^_?.*Name.*:$'`, then read only its trail: `awk '/^FUNC:/{p=1} p&&/^[_a-zA-Z].*:$/&&!/FUNC/{exit} p' dis.txt \| rg 'bl\|call\|literal\|cmp'`. Pseudocode: Ghidra `analyzeHeadless $D p -import T -postScript DecompileAll.java -deleteProject`, or `r2 -qc 'aaa; pdc @ sym.X' T`. |
 | ELF / PE | `readelf -hlSW` (layout), `readelf -dW` (NEEDED = runtime deps), `nm -D --defined-only` (exports), `objdump -d -M intel`. PE: `objdump -x`, resources with `wrestool -l` or `pefile`, hardening with `pwn checksec`. |
 | Go (`__go_buildinfo`, `.go.buildinfo`) | `go version -m T` prints toolchain, module, deps and build flags in one shot. No Go installed: `strings -a T \| rg -m1 -A200 'Go buildinf'`. Stripping does not remove Go symbols: `go tool nm T \| rg main\.`. |
+| Python packed (PyInstaller `MEI\014\013\012\013\016` near the end) | `pyinstxtractor T`, then `pycdc` on each `.pyc` (or decompyle3). Nuitka output is native code (native row). Fallback: `python3 pyinstxtractor.py T`. |
 | Rust | Built with cargo-auditable → `cargo audit bin T`, or `rust-audit-info T` to get the dependency tree as JSON. Compiler: `strings -a T \| rg -o '/rustc/[0-9a-f]{40}' \| sort -u`. Crate versions leak through path strings: `strings -a T \| rg -o '[a-z0-9_-]+-[0-9]+\.[0-9]+\.[0-9]+/src' \| sort -u`. |
 | .NET (Mono / CoreCLR) | `ilspycmd -p -o out T.dll`, then `rg` the tree; P/Invoke calls: `rg DllImport out`. NativeAOT and IL2CPP output is native code - use the rows above. |
+| JAR / WAR / AAR (`META-INF/MANIFEST.MF`) | `unzip -l T.jar`, then a Java decompiler: `java -jar cfr.jar T.jar --outputdir out`; one class: `javap -p -c -classpath T.jar pkg.Classe`. Fallback: Procyon, or `unzip -p T.jar pkg/Classe.class`. |
 | Android APK | `jadx -d out --show-bad-code a.apk`, then `rg`. Manifest and resources only: `apktool d --no-src -o out a.apk`. Fast inventory: `unzip -l a.apk`. `lib/*/libflutter.so` means Flutter (`blutter`), `libhermes.so` means React Native (Hermes row). |
+| iOS IPA (`Payload/*.app`) | `unzip -l a.ipa`, then `unzip a.ipa -d out`: `Payload/<name>.app/<name>` and `Frameworks/*.dylib` are Mach-O (Mach-O row). Permissions and URL schemes: `plutil -p .../Info.plist`. Symbols: `nm -gU`, then `xcrun swift-demangle --compact`. Fallback: `python3 -m zipfile -l`. |
 | Flutter snapshot hash | `libapp.so` starts `f5 f5 dc dc`; the 32 hex chars at +20 are the snapshot hash - that is what maps the binary to a Dart version. Dump the snapshot with `blutter`. |
 | WASM | `wasm-objdump -x` for sections and imports, `wasm2wat` to read, `wasm-decompile` to get C-like output (all WABT). |
 | SQLite | Copy the database together with its `-wal`, then `sqlite3 'file:C?mode=ro' '.schema'` and `SELECT * FROM t LIMIT 20`. |
@@ -143,10 +146,7 @@ One shot: Go `go version -m T`; Rust `cargo audit bin T` or the `/rustc/` hash; 
 
 ## First move: one batched call
 
-Native: run the Mach-O row first, then dump the disassembly once and list its functions:
-```sh
-T=./bin; D=$TMPDIR/re/$(basename $T); mkdir -p $D; otool -tV $T > $D/dis.txt; rg '^[_a-zA-Z].*:$' $D/dis.txt | rg -v '^_?_?Z?N?St3' | head -150
-```
+Native: run the Mach-O row first, then dump the disassembly once: `otool -tV T > $D/dis.txt`.
 
 Electron:
 ```sh
@@ -157,7 +157,6 @@ Surface scan: `rg -n -o '.{0,120}(ipcMain\.(handle|handleOnce|on|once)|ipcRender
 ## Speed patterns
 
 - Who uses a string: `rg -n 'literal pool for: "X'` gives its address; its function is the nearest label above it in `otool -tV`.
-- A C++ name in a `bl` target names the protocol (`getpeereid`, `write`, `std::hash`); read the call sequence, not every instruction.
 
 ## Escalation (first that applies)
 

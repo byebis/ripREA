@@ -1,6 +1,6 @@
 # ripREA
 
-[![checks](https://github.com/byebis/ripREA/actions/workflows/checks.yml/badge.svg)](https://github.com/byebis/ripREA/actions/workflows/checks.yml) [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) ![SKILL.md size](https://img.shields.io/badge/SKILL.md-15.9_KB-blue) ![budget](https://img.shields.io/badge/budget-17.5_KB_max-lightgrey)
+[![checks](https://github.com/byebis/ripREA/actions/workflows/checks.yml/badge.svg)](https://github.com/byebis/ripREA/actions/workflows/checks.yml) [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) ![SKILL.md size](https://img.shields.io/badge/SKILL.md-17.2_KB-blue) ![budget](https://img.shields.io/badge/budget-17.5_KB_max-lightgrey)
 
 A skill for reverse engineering shipped software. It tells an agent which command to run on the target in front of it, and when to stop.
 
