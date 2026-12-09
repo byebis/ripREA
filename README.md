@@ -4,7 +4,7 @@
 
 A skill for reverse engineering shipped software. It tells an agent which command to run on the target in front of it, and when to stop.
 
-One `SKILL.md`, nothing else to load. It is about 16 KB, roughly 4.5k tokens, and CI fails if it goes over 17.5 KB or 4.9k tokens.
+One `SKILL.md`, nothing else to load. It is about 17 KB, roughly 4.7k tokens, and CI fails if it goes over 17.5 KB or 4.9k tokens.
 
 ## What it is
 
