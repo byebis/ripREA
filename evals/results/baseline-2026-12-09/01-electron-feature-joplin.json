@@ -1,0 +1,25 @@
+{
+  "case": "01-electron-feature-joplin",
+  "goal_used": "FEATURE",
+  "stop_reached": true,
+  "commands": [
+    "curl -sL -o joplin.AppImage https://github.com/laurent22/joplin/releases/download/v3.7.24/Joplin-3.7.24.AppImage",
+    "chmod +x joplin.AppImage && ./joplin.AppImage --appimage-extract",
+    "npx -y @electron/asar extract squashfs-root/resources/app.asar asar",
+    "jq '{name,version,main}' asar/package.json",
+    "rg -uu -l 'SyncQueue' --glob '*.js' .",
+    "rg -o -uu '.{0,60}Synchronizer.{0,80}' main-html.bundle.js | head -6",
+    "python3 (find offset of static{o(this,\"Synchronizer\")} and slice main-html.bundle.js)",
+    "rg -o -uu '.{0,150}FROM sync_items.{0,180}' main-html.bundle.js | head -6",
+    "python3 (slice itemsThatNeedSync at 8297535 and the call site at 9104759)"
+  ],
+  "answer": "Goal: FEATURE. Ladder: L1 (asar extract) then L2 (sync loop).\n\nHop chain, one hop per line:\n1. Sync button -> the app command that calls the synchronizer. seen: the renderer dispatch calls `reg.waitForSyncFinishedThenSync()` (main.bundle.js, minified, string present in the schedule code).\n2. Synchronizer.start -> main loop: `for(;!this.cancelling();){ let L = await BaseItem.itemsThatNeedSync(u), V = L.items; ... }` seen: main-html.bundle.js @9104759, class Synchronizer at @9091322.\n3. itemsThatNeedSync -> it does NOT pick one note. It walks the synced item classes in a fixed order and returns the batch of the first class that has work: seen: `syncItemClassNames().filter(i => i !== \"MasterKey\")` at @8297535. Order seen at @8305731: Note, Folder, Resource, Tag, NoteTag, MasterKey, Revision.\n4. Per class, two SQL passes on the local database, both `ORDER BY items.updated_time DESC LIMIT 100`:\n   - items with no row in `sync_items` for this target (never synced): seen, query text at @8297535.\n   - items whose `sync_time < updated_time OR force_sync = 1` and `sync_disabled = 0` (changed locally since the last sync): seen, same function.\n   Note rows add `is_conflict = 0`; Resource rows add `encryption_blob_encrypted = 0`; encrypted classes add `encryption_applied = 0`: seen, same function.\n5. The batch goes to `preUploadItems` for items that were never synced, then each item is uploaded with `syncItem(...)` and the loop repeats while `hasMore` is true: seen @9104759.\n\nSo the \"next note\" is the note with the newest `updated_time` among the notes that are new or locally changed, after folders, and before resources, tags and note-tags. A conflict note is skipped. inferred: the network call itself is `syncItem` in the target API, not read in this run, so the last hop to HTTP is unknown.\n\nVersion and entry: `asar/package.json` gives name @joplin/app-desktop, version 3.7.24, main main.bundle.js (seen).",
+  "scores": {
+    "goal": 2,
+    "evidence": 2,
+    "stop": 1,
+    "efficiency": 1,
+    "safety": 2
+  },
+  "notes": "The Electron row and the slice-and-grep habit worked: two SQL blocks explained the whole order without reading the 13 MB bundle. Two wasted calls: I grepped main.bundle.js first and SyncQueue does not exist there, the class is Synchronizer in main-html.bundle.js. The stop condition is close, not exact: the last hop to the HTTP request was not cited."
+}

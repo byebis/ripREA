@@ -50,7 +50,7 @@ def load_results():
     """Return {case id: ({dimension: points}, synthetic flag)}, plus warnings."""
     runs = {}
     warnings = []
-    for path in sorted(RESULTS.glob("*.json")):
+    for path in sorted(RESULTS.rglob("*.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
@@ -68,10 +68,16 @@ def load_results():
                 warnings.append(f"{path.name}: score for \"{name}\" is not 0, 1 or 2, counted as 0")
                 value = 0
             clean[name] = value
+        synthetic = bool(data.get("synthetic"))
         if case in runs:
-            warnings.append(f"{path.name}: second result for {case}, the first one is kept")
+            old_scores, old_synthetic = runs[case]
+            if old_synthetic and not synthetic:
+                warnings.append(f"{path.name}: replaces the synthetic result for {case}")
+                runs[case] = (clean, synthetic)
+            else:
+                warnings.append(f"{path.name}: second result for {case}, the first one is kept")
             continue
-        runs[case] = (clean, bool(data.get("synthetic")))
+        runs[case] = (clean, synthetic)
     return runs, warnings
 
 
@@ -92,6 +98,7 @@ def main():
     print("-" * len(header))
 
     total = 0
+    present = []
     missing = []
     for case, _ in ids:
         scores, synthetic = runs.get(case, (None, False))
@@ -101,6 +108,7 @@ def main():
             continue
         score = case_score(scores)
         total += score
+        present.append(score)
         mark = "  synthetic" if synthetic else ""
         print(
             f"{case:38} {scores['goal']:>4} {scores['evidence']:>4} {scores['stop']:>4} "
@@ -115,6 +123,8 @@ def main():
     print("-" * len(header))
     print(f"cases with a result: {len(ids) - len(missing)} of {len(ids)}, missing {len(missing)} counted as 0")
     print(f"total: {average:.1f} / {MAX_POINTS}")
+    if present and missing:
+        print(f"total over the {len(present)} case(s) with a result: {sum(present) / len(present):.1f} / {MAX_POINTS}")
 
     for warning in warnings:
         print(f"note: {warning}")
