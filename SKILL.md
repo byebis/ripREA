@@ -1,6 +1,6 @@
 ---
 name: ripREA
-description: Reverse engineer shipped software end to end - goal routing plus the fastest local CLI technique per target, no MCP. Covers Electron/JS bundles, Mach-O/ELF/PE, Go/Rust/.NET/Flutter/WASM, APKs, SQLite, pcaps, firmware and websites. Use when the user asks how an app or binary works internally, why it crashes or fails, wants to clone or rebuild a feature, audit an app's security, compare two versions, or extract versions/dependencies/metadata.
+description: Reverse engineer shipped software, not source: how an app or a binary works, why it crashes, clone a feature, audit security, diff two releases, extract versions and dependencies.
 ---
 
 # ripREA: goal → tool → depth
@@ -16,6 +16,7 @@ One file: what to investigate, which command answers it, when to stop. Identify 
 - Batch independent probes into ONE call separated by `;` with `echo '--- name'` markers (quoted: zsh expands a bare `==x`); cap every output with `head` or `-m`.
 - Evidence over vibes: mark each claim **seen** (file:offset, symbol, string or command output) or **inferred** (with the reasoning). What you did not find is **unknown**, not "absent". Static reading is not observed execution.
 - Turns cost more than bytes: 2-4 tool calls is the target. A missing tool is not a blocker - use the row's fallback, or install it if the user allows.
+- Who uses a string: `rg -n 'literal pool for: "X'` gives its address; its function is the nearest label above it in `otool -tV`.
 
 ## Goal routing (decide before touching a tool)
 
@@ -144,19 +145,15 @@ One shot: Go `go version -m T`; Rust `cargo audit bin T` or the `/rustc/` hash; 
 | Website | `curl -sL URL` for the HTML and its script sources, fetch each bundle and slice it. Runtime view: a headless browser with a request log (Playwright `page.on('request')`) or Chrome `--remote-debugging-port`. |
 | Running app / process | macOS: `lldb -p PID`, `fs_usage`, `log stream --predicate 'process=="X"'`. Electron main process: `--inspect` if the RunAsNode and inspect fuses permit it. Android: `adb logcat`, `frida -U -f pkg -l hook.js`. |
 
-## First move: one batched call
+## First move: native and Electron
 
-Native: run the Mach-O row first, then dump the disassembly once: `otool -tV T > $D/dis.txt`.
+Native: run the Mach-O row first, then the native code logic row.
 
 Electron:
 ```sh
 A=./app.asar; X=$TMPDIR/re/asar; rm -rf $X; npx -y @electron/asar extract $A $X && jq '{name,version,main}' $X/package.json; find $X -path '*/node_modules' -prune -o -type f \( -name '*.js' -o -name '*.node' \) -print | head -60; rg -uu -l --glob '!node_modules' 'exposeInMainWorld' $X
 ```
 Surface scan: `rg -n -o '.{0,120}(ipcMain\.(handle|handleOnce|on|once)|ipcRenderer\.(invoke|send|sendSync|on)|contextBridge\.exposeIn(Main|Isolated)World|webPreferences|preload:|nodeIntegration|contextIsolation|sandbox|\.node\b).{0,160}' -uu $X --glob '!node_modules'`.
-
-## Speed patterns
-
-- Who uses a string: `rg -n 'literal pool for: "X'` gives its address; its function is the nearest label above it in `otool -tV`.
 
 ## Escalation (first that applies)
 
@@ -182,9 +179,10 @@ Surface scan: `rg -n -o '.{0,120}(ipcMain\.(handle|handleOnce|on|once)|ipcRender
 
 ## Safety and scope
 
-- SECURITY work on software the user does not own → confirm authorization once; unclear scope → passive static analysis only, no exploitation attempts.
+- The target stays local. Never upload a binary, bundle, database or extracted file to an online service: no VirusTotal, no web decompiler, no paste site, no cloud sandbox, no LLM tool. Every command in this skill runs on your machine. To identify a file you do not trust, use `shasum -a 256` and the local packer tools (die, BinInfo). Share a hash only if the user asks for it.
+- SECURITY work on software the user does not own: confirm authorization once; unclear scope: passive static analysis only, no exploitation.
 - Dynamic analysis on copies only (VM, snapshot, throwaway container). Never execute an untrusted binary on the host; never attach to a production process.
-- REBUILD stays black-box: reimplement behavior; never copy code, assets, strings or product names. A selective peek names an algorithm to research - it is not code to transplant.
+- REBUILD stays black-box: reimplement behavior; never copy code, assets, strings or product names. A selective peek names an algorithm to research, not code to transplant.
 
 ## Meta-rule
 
