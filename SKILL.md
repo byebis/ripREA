@@ -5,14 +5,14 @@ description: Reverse engineer shipped software end to end - goal routing plus th
 
 # ripREA: goal → tool → depth
 
-One file: what to investigate, which command answers it, and when to stop. Identify the goal first, then run that strategy's cheapest step; commands for every target are in the router.
+One file: what to investigate, which command answers it, when to stop. Identify the goal, run that strategy's cheapest step; every target's command is in the router.
 
 ## Rules
 
 - Work on a copy (`cp -c` on APFS is instant). One dir per target under `$TMPDIR/re/<name>`, reused.
 - Route on `file -b T` and the magic bytes, then the cheapest inventory, then code.
 - Bundlers hide code (`.webpack/`, `.vite/`) and `rg` skips hidden/ignored files: search extracted trees with `rg -uu`.
-- Never `cat` a big or minified file - slice it: `rg -o '.{0,200}NEEDLE.{0,200}' F | head`. Dump a disassembly once to a file, then grep the file.
+- Never `cat` a big or minified file - slice it: `rg -o '.{0,200}NEEDLE.{0,200}' F | head`.
 - Batch independent probes into ONE call separated by `;` with `echo '--- name'` markers (quoted: zsh expands a bare `==x`); cap every output with `head` or `-m`.
 - Evidence over vibes: mark each claim **seen** (file:offset, symbol, string or command output) or **inferred** (with the reasoning). What you did not find is **unknown**, not "absent". Static reading is not observed execution.
 - Turns cost more than bytes: 2-4 tool calls is the target. A missing tool is not a blocker - use the row's fallback, or install it if the user allows.
@@ -28,13 +28,37 @@ One file: what to investigate, which command answers it, and when to stop. Ident
 | **COMPARE** | v1 → v2? | Delta table: added / removed / changed | Delta documented |
 | **EXTRACT** | Versions, deps? | Metadata table + the command used per field | All fields found |
 
-End each investigation with its goal's deliverable, every claim marked per the rules. Multiple goals in one request → split into sub-investigations, cheapest first (EXTRACT/COMPARE before FEATURE/DEBUG), each with its own stop condition. Unknown goal → treat as FEATURE and ask one clarifying question.
+Several goals in one request → sub-investigations, cheapest first (EXTRACT/COMPARE before FEATURE/DEBUG), each with its own stop condition. Unknown goal → treat as FEATURE and ask one clarifying question.
+
+## Output contract
+
+Open with 2-3 lines of answer, then an evidence table: hop | file:line or command | what it proves, every claim marked seen / inferred / unknown.
+- **FEATURE**: rows follow trigger -> effect.
+- **DEBUG**: trigger -> cause -> minimal fix -> repro on top; rows are the evidence.
+- **REBUILD**: behavior contract, then parity tables (input, original, mine).
+- **SECURITY**: by severity, rows trigger path -> impact.
+- **COMPARE**: delta table, added / removed / changed.
+- **EXTRACT**: metadata table with the command used per field.
+
+## When not to use this skill
+
+| If | Then |
+|---|---|
+| Source or docs are public (open source, SDK, documented API) | Read them. Faster and certain. |
+| The question is legal (license, permission, DMCA) | Say you are not a lawyer. Answer only the technical part. |
+| The target is the user's own code and it builds | Use their debugger and their repo, not the binary. |
+| A log line, a screenshot or the UI already shows the answer | Answer from that. Do not open a binary for a UI question. |
+| The ask is a crack, key, license bypass or DRM removal | Refuse. Offer the descriptive answer: what the check does, not how to beat it. |
+| The binary must run and there is no VM or snapshot | Stop at static analysis, or ask for a throwaway environment first. |
+| The ask is product or design advice about an app | Not a reverse engineering task. Answer directly. |
+
+If a row applies, name it in one line and give the better path. Do not continue silently.
 
 ## Depth ladder (shared)
 
-`L1 SURFACE` strings, exports, imports, entry points (~1 call, seconds) → `L2 BOUNDARIES` component and data-flow map (~1-2 calls) → `L3 LOGIC` implementation read, pseudocode (minutes) → `L4 DEEP` disassembly/decompile (~10× the cost of L1-L3: confirm with the user unless they explicitly asked for that depth).
+`L1 SURFACE` strings, exports, imports, entry points (~1 call, seconds) → `L2 BOUNDARIES` component and data-flow map (~1-2 calls) → `L3 LOGIC` implementation read, pseudocode (minutes) → `L4 DEEP` disassembly/decompile (~10× L1-L3: confirm with the user unless they asked for that depth).
 
-Climb only while the deliverable is incomplete. Three calls with no progress means the wrong layer or the wrong tool: re-route, do not push. Most answers stop at L1/L2; L4 exists for native or obfuscated code where L3 cannot answer. Examples below are illustrative.
+Climb only while the deliverable is incomplete. Three calls with no progress means the wrong layer or the wrong tool: re-route, do not push. Most answers stop at L1/L2; L4 exists for native or obfuscated code where L3 cannot answer.
 
 ## Strategies
 
@@ -43,10 +67,9 @@ Climb only while the deliverable is incomplete. Three calls with no progress mea
 1. **L1**: `rg -uu 'name'` (or the router row) → handler, IPC channel, API endpoint
 2. **L2**: trace handler → model → storage; one hop per line
 3. **L3**: read the implementation only for hops you still cannot explain
-4. **L4**: only when a native boundary blocks the trace
 
 STOP: the chain from trigger to effect is cited end to end. "Calls closed-source lib X" is a valid hop.
-*Ex: Notion search - L1 finds the `search:query` IPC channel, L2 traces it to `SearchIndex.node`, L3 sees the `fulltext_search` export. Answer complete without disassembling.*
+*Ex: Notion search - `search:query` IPC → `SearchIndex.node` → `fulltext_search` export; no disassembly.*
 
 ### DEBUG - bisect symptom to cause
 
@@ -55,8 +78,8 @@ STOP: the chain from trigger to effect is cited end to end. "Calls closed-source
 3. **INSPECT STATE**: read it, find the violated condition
 4. **TRACE UPSTREAM**: follow the data or property back to the root cause
 
-Branches: crash with a stack → start at the crash frame, check null/bounds; wrong output, no error → start at the output function and diff; silent failure → skip static, go dynamic; cannot execute the target (iOS, firmware, malware, no build) → skip REPRODUCE, infer the trigger from logs/paths/strings, validate statically, report "not reproduced".
-*Ex: settings crash - crash log → null deref in `loadPreferences` → `prefsCache` is set only in `viewDidLoad` when logged in → root cause for logged-out users.*
+Branches: crash with a stack → crash frame, check null/bounds; wrong output, no error → output function and diff; silent failure → skip static, go dynamic; cannot execute (iOS, firmware, malware, no build) → skip REPRODUCE, infer the trigger from logs/paths/strings, validate statically, report "not reproduced".
+*Ex: settings crash - null deref in `loadPreferences`, cached only when logged in → crash for logged-out users.*
 
 ### REBUILD - black-box contract, not internals
 
@@ -65,8 +88,8 @@ Branches: crash with a stack → start at the crash frame, check null/bounds; wr
 3. **SELECTIVE PEEK** (only for a real unknown): identify the algorithm or endpoint name, then research the algorithm elsewhere
 4. **IMPLEMENT + VERIFY**: write your own, test parity on the same inputs
 
-Go deeper only when: simple CRUD/REST → steps 1-2 suffice; complex algorithm → step 3 names it; proprietary protocol or crypto → deeper packet inspection, maybe disassembly.
-*Ex: Slack emoji picker - the picker hits `GET /emoji.list`, typing `:smi` prefix-filters rather than fuzzy-matches, custom emoji differ by a category field → fetch + filter + grid reproduces the behavior.*
+Go deeper only when: CRUD/REST → steps 1-2 suffice; complex algorithm → step 3 names it; proprietary protocol or crypto → packet inspection, maybe disassembly.
+*Ex: Slack emoji picker - `GET /emoji.list`, `:smi` prefix-filters (not fuzzy), custom emoji differ by category → fetch, filter, grid.*
 
 ### SECURITY - perimeter, boundaries, impact
 
@@ -75,8 +98,8 @@ Go deeper only when: simple CRUD/REST → steps 1-2 suffice; complex algorithm �
 3. **CAPABILITY**: entitlements, permissions, dangerous APIs → blast radius
 4. **PATTERN SCAN**: read the risky paths (SQLi, XSS, overflow, path traversal)
 
-Priorities: sandboxed app → entitlements first; parses untrusted data → parsers first; web→native bridge (Electron preload, WebView bridge) → highest. Never label a finding "confirmed" without a concrete trigger path; otherwise **inferred**.
-*Ex: Electron - 12 `ipcMain.handle` plus a custom protocol; preload shows `contextIsolation: false`; the window loads a remote URL → renderer RCE from any XSS.*
+Priorities: sandboxed app → entitlements first; parses untrusted data → parsers; web→native bridge (Electron preload, WebView) → highest. Never label a finding "confirmed" without a concrete trigger path; otherwise **inferred**.
+*Ex: Electron - preload `contextIsolation: false` plus a remote URL in the window → renderer RCE from any XSS.*
 
 ### COMPARE - diff inventories before code
 
@@ -85,8 +108,8 @@ Priorities: sandboxed app → entitlements first; parses untrusted data → pars
 3. **STRINGS**: `strings | sort` diff → new UI, errors, URLs
 4. **CODE**: disassemble only the changed functions
 
-By gap: patch → steps 2+4, ignore the unchanged 99%; major → all four, expect architecture changes; hunting a fix → step 3 for new error strings, then step 4 for added validation.
-*Ex: +`exportPDF`, +`handlePrint`, new "Export to PDF" strings, and `exportPDF` shells out to wkhtmltopdf → one feature added, 500 other functions untouched.*
+By gap: patch → steps 2+4, skip the unchanged 99%; major → all four, expect architecture changes; hunting a fix → step 3 for new strings, then step 4 for added validation.
+*Ex: +`exportPDF` and +`handlePrint`, new export strings, `exportPDF` shells out to wkhtmltopdf → one feature, 500 functions untouched.*
 
 ### EXTRACT - metadata, zero code
 
@@ -122,24 +145,18 @@ Native (Mach-O):
 ```sh
 T=./bin; D=$TMPDIR/re/$(basename $T); mkdir -p $D; file $T; lipo -info $T; otool -L $T; echo '--- EXPORTS'; nm -gU $T | head -150; echo '--- IMPORTS'; nm -u $T | rg -v '^__Z|napi_' | tr '\n' ' '; echo; echo '--- STRINGS'; strings -a -n 6 $T | rg -v '^[_$.]' | head -400; otool -tV $T > $D/dis.txt; echo '--- FUNCS'; rg '^[_a-zA-Z].*:$' $D/dis.txt | rg -v '^_?_?Z?N?St3' | head -150
 ```
-Then read one function: `awk '/^FUNC_LABEL:$/{p=1;next} p&&/^[_a-zA-Z].*:$/{exit} p' $D/dis.txt | rg 'bl|b\.|cmp|literal|mov\s+w2'`.
 
 Electron:
 ```sh
-A=./app.asar; X=$TMPDIR/re/asar; rm -rf $X; npx -y @electron/asar extract $A $X && jq '{name,version,main}' $X/package.json; find $X -path '*/node_modules' -prune -o -type f \( -name '*.js' -o -name '*.node' \) -print | head -60; ls ${A}.unpacked/node_modules 2>/dev/null; rg -uu -l --glob '!node_modules' 'exposeInMainWorld' $X
+A=./app.asar; X=$TMPDIR/re/asar; rm -rf $X; npx -y @electron/asar extract $A $X && jq '{name,version,main}' $X/package.json; find $X -path '*/node_modules' -prune -o -type f \( -name '*.js' -o -name '*.node' \) -print | head -60; rg -uu -l --glob '!node_modules' 'exposeInMainWorld' $X
 ```
-Surface scan: `rg -n -o '.{0,120}(ipcMain\.(handle|handleOnce|on|once)|ipcRenderer\.(invoke|send|sendSync|on)|contextBridge\.exposeIn(Main|Isolated)World|webPreferences|preload:|nodeIntegration|contextIsolation|sandbox|\.node\b).{0,160}' -uu $X --glob '!node_modules'`. Then slice the needle across the bundle: `rg -uu -o --glob '!node_modules' '.{0,250}NEEDLE.{0,250}' $X | head -20`.
-
-Go: `go version -m T` alone usually answers the question.
+Surface scan: `rg -n -o '.{0,120}(ipcMain\.(handle|handleOnce|on|once)|ipcRenderer\.(invoke|send|sendSync|on)|contextBridge\.exposeIn(Main|Isolated)World|webPreferences|preload:|nodeIntegration|contextIsolation|sandbox|\.node\b).{0,160}' -uu $X --glob '!node_modules'`.
 
 ## Speed patterns
 
-- Strings and imports first: on a small binary, `nm -u` + `strings` + the export list answer "what does it do" without disassembly.
-- Who uses a string: get its address from the `otool -tV` "literal pool for" comment, or `rg -n 'literal pool for: "X'`, then find the enclosing function label above that line.
-- A C++ name in a `bl` target already tells you the protocol (`getpeereid`, `write`, `std::hash`). Read the call sequence, not every instruction.
+- Who uses a string: `rg -n 'literal pool for: "X'` gives its address; its function is the nearest label above it in `otool -tV`.
+- A C++ name in a `bl` target names the protocol (`getpeereid`, `write`, `std::hash`); read the call sequence, not every instruction.
 - JS: work from the native/JS boundary inward - native call, caller class, IPC registration, then renderer/preload.
-- Comparing versions: diff inventories (`nm`, module list, `go version -m`) before diffing any code.
-- Rebuilding: minimal reimplementation, then test it against the original with the same inputs.
 
 ## Escalation (first that applies)
 
@@ -155,11 +172,10 @@ Go: `go version -m T` alone usually answers the question.
 - SECURITY work on software the user does not own → confirm authorization once; unclear scope → passive static analysis only, no exploitation attempts.
 - Dynamic analysis on copies only (VM, snapshot, throwaway container). Never execute an untrusted binary on the host; never attach to a production process.
 - REBUILD stays black-box: reimplement behavior; never copy code, assets, strings or product names. A selective peek names an algorithm to research - it is not code to transplant.
-- L4 needs the user's go-ahead unless they asked for that depth.
 
 ## Meta-rule
 
-If the goal fits no strategy or the plan does not survive contact, say so and reason out loud: what is the actual question, what is the minimum evidence, which tool is fastest, how will I know I am done? Then run it. This is a guide, not a constraint.
+If the goal fits no strategy or the plan does not survive contact, say so and reason out loud: the actual question, the minimum evidence, the fastest tool, how I will know I am done. Then run it. This is a guide, not a constraint.
 
 ## Install (on request)
 
